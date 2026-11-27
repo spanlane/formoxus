@@ -1,13 +1,49 @@
-[package]
-name = "formoxus"
-version = "0.0.1"
+[workspace]
+members = ["."]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/techton7/formoxus"
 authors = ["Techton <contact@techton.io>"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[package]
+name = "formoxus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 description = "Headless, statically typed form management and validation facade for Dioxus (Web WASM and Blitz Native), powered by formcore."
 readme = "README.md"
 keywords = ["dioxus", "form", "validation", "headless", "wasm"]
 categories = ["gui", "web-programming"]
+autotests = false
+
+[features]
+default = []
+serde = ["formcore/serde"]
 
 [dependencies]
+dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html"] }
+formcore = { path = "../formcore" }
+formcore-derive = { path = "../formcore/crates/formcore-derive" }
+futures-timer = { version = "3.0", features = ["wasm-bindgen"] }
+
+[dev-dependencies]
+dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html", "macro"] }
+formcore-garde = { path = "../formcore/crates/formcore-garde" }
+garde = { version = "0.23", features = ["derive"] }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
