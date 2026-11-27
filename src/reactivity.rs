@@ -179,11 +179,11 @@ impl FormReactivity {
                 entry.collect_into(*flags, &mut out);
             }
 
-            // If a struct field itself was directly overwritten (no strict descendant in
-            // `dirty.fields`), wake descendant value readers within the same item boundary
-            // without crossing `IdentitySegment::Item(_)` boundaries.
+            // If a struct field itself was directly overwritten (no strict descendant with
+            // `FieldDirtyFlags::VALUE` in `dirty.fields`), wake descendant value readers within
+            // the same item boundary without crossing `IdentitySegment::Item(_)` boundaries.
             if flags.contains(FieldDirtyFlags::VALUE)
-                && !has_strict_descendant_in_map(id, &dirty.fields)
+                && !has_strict_value_descendant(id, &dirty.fields)
             {
                 for (child_id, child_entry) in id.subtree_range(&self.fields) {
                     if child_id != id && id.relates_same_boundary(child_id) {
@@ -216,11 +216,11 @@ fn collect_subscribers(subs: &Subscribers, out: &mut HashSet<ReactiveContext>) {
     });
 }
 
-pub(crate) fn has_strict_descendant_in_map<V>(
+pub(crate) fn has_strict_value_descendant(
     container: &FieldIdentity,
-    map: &BTreeMap<FieldIdentity, V>,
+    fields: &BTreeMap<FieldIdentity, FieldDirtyFlags>,
 ) -> bool {
     container
-        .subtree_range(map)
-        .any(|(candidate, _)| candidate != container)
+        .subtree_range(fields)
+        .any(|(candidate, flags)| candidate != container && flags.contains(FieldDirtyFlags::VALUE))
 }

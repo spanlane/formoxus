@@ -84,6 +84,14 @@ impl<M: 'static, E: 'static> FormHandle<M, E> {
             .is_ok_and(|rt| rt.is_active())
     }
 
+    /// Returns the number of currently tracked async tasks in the underlying [`TaskSpawner`].
+    pub fn tracked_task_count(&self) -> usize {
+        self.runtime
+            .try_read()
+            .map(|rt| rt.tasks.borrow().tracked_task_count())
+            .unwrap_or(0)
+    }
+
     /// Disposes the owning runtime (called exclusively by owner cleanup in `use_form*`).
     pub(crate) fn dispose_owner(&self) {
         if let Ok(rt) = self.runtime.try_read() {

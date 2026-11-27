@@ -19,7 +19,7 @@ use formcore::{
 };
 
 use crate::handles::FormHandle;
-use crate::reactivity::{FormReactivity, has_strict_descendant_in_map};
+use crate::reactivity::{FormReactivity, has_strict_value_descendant};
 use crate::tasks::{TaskHandleId, TaskSpawner};
 
 static NEXT_NAMESPACE_ID: AtomicU32 = AtomicU32::new(1);
@@ -352,7 +352,7 @@ impl<M, E> FormRuntime<M, E> {
                     flags.contains(FieldDirtyFlags::VALUE)
                         && dirty_id.contains(&entry.identity)
                         && dirty_id.relates_same_boundary(&entry.identity)
-                        && !has_strict_descendant_in_map(dirty_id, &dirty.fields)
+                        && !has_strict_value_descendant(dirty_id, &dirty.fields)
                 });
             if direct_dirty || ancestor_struct_dirty {
                 (entry.sync_value)(model);
@@ -578,6 +578,7 @@ impl<M, E> FormRuntime<M, E> {
                         let Some((start, model_snapshot)) =
                             handle.begin_async_validation_step(token)
                         else {
+                            handle.forget_async_task_handle(token);
                             return;
                         };
                         let errors = runner(model_snapshot, start).await;
@@ -859,6 +860,14 @@ impl<M: 'static, E: 'static> FormHandle<M, E> {
         .flatten()
     }
 
+    pub(crate) fn forget_async_task_handle(&self, token: AsyncValidationToken) {
+        if let Ok(rt) = self.runtime.try_read()
+            && let Some(handle_id) = rt.active_async_tasks.borrow_mut().remove(&token)
+        {
+            rt.tasks.borrow_mut().forget(handle_id);
+        }
+    }
+
     pub(crate) fn complete_async_validation_step(
         &self,
         token: AsyncValidationToken,
@@ -866,9 +875,7 @@ impl<M: 'static, E: 'static> FormHandle<M, E> {
     ) where
         M: Clone,
     {
-        if let Ok(rt) = self.runtime.try_read() {
-            rt.active_async_tasks.borrow_mut().remove(&token);
-        }
+        self.forget_async_task_handle(token);
         let _ = self.commit(|core| {
             let effects = core.complete_async_validation(token, errors);
             ((), effects)

@@ -25,8 +25,14 @@ pub trait TaskSpawner: 'static {
     /// Cancels a previously spawned task handle if still active.
     fn cancel(&mut self, handle: TaskHandleId);
 
+    /// Removes a completed task handle from internal tracking without cancelling it.
+    fn forget(&mut self, handle: TaskHandleId);
+
     /// Cancels all currently tracked tasks (invoked when the owning component unmounts).
     fn cancel_all(&mut self);
+
+    /// Returns the number of currently tracked (unforgotten, uncancelled) tasks.
+    fn tracked_task_count(&self) -> usize;
 
     /// Creates a debounce delay future completing after `debounce_ms` milliseconds.
     fn sleep_ms(&self, debounce_ms: u32) -> BoxFuture;
@@ -124,6 +130,10 @@ impl TaskSpawner for DioxusTaskRunner {
         }
     }
 
+    fn forget(&mut self, handle: TaskHandleId) {
+        self.tasks.remove(&handle);
+    }
+
     fn cancel_all(&mut self) {
         let drained: Vec<Task> = self.tasks.drain().map(|(_, task)| task).collect();
         if drained.is_empty() {
@@ -135,6 +145,10 @@ impl TaskSpawner for DioxusTaskRunner {
                 dioxus::core::remove_future(task);
             }
         }
+    }
+
+    fn tracked_task_count(&self) -> usize {
+        self.tasks.len()
     }
 
     fn sleep_ms(&self, debounce_ms: u32) -> BoxFuture {
@@ -289,11 +303,19 @@ impl TaskSpawner for InlineTestSpawner {
         }
     }
 
+    fn forget(&mut self, handle: TaskHandleId) {
+        self.state.borrow_mut().tasks.remove(&handle);
+    }
+
     fn cancel_all(&mut self) {
         let mut st = self.state.borrow_mut();
         let count = st.tasks.len();
         st.tasks.clear();
         st.total_cancelled += count;
+    }
+
+    fn tracked_task_count(&self) -> usize {
+        self.state.borrow().tasks.len()
     }
 
     fn sleep_ms(&self, debounce_ms: u32) -> BoxFuture {

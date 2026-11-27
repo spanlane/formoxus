@@ -282,7 +282,8 @@ fn fm_fx_03_out_of_scope_set_value_spawns_debounced_validator_via_in_scope() {
         let field_a = form.field(TwoFieldModel::fields().a());
         *props.captured_field.borrow_mut() = Some(field_a);
         let err = field_a.first_visible_error().unwrap_or_default();
-        rsx! { div { "{err}" } }
+        let validating = field_a.is_validating();
+        rsx! { div { "{err}:{validating}" } }
     }
 
     let mut dom = VirtualDom::new_with_props(
@@ -321,6 +322,27 @@ fn fm_fx_03_out_of_scope_set_value_spawns_debounced_validator_via_in_scope() {
         field_a.visible_errors(),
         vec!["async rejected from outside scope".to_owned()]
     );
+    // Regression check: completed tasks must be forgotten from `DioxusTaskRunner::tasks`
+    // so finished `Task` handles do not accumulate until owner unmount.
+    assert_eq!(
+        field_a.form().tracked_task_count(),
+        0,
+        "completed async validation task handle must be removed from DioxusTaskRunner::tasks"
+    );
+
+    // Trigger a second completed run to confirm count returns to 0 repeatedly.
+    field_a.set_value("external_ok".to_owned());
+    block_on(async {
+        for _ in 0..8 {
+            if field_a.visible_errors().is_empty() && field_a.form().tracked_task_count() == 0 {
+                break;
+            }
+            dom.wait_for_work().await;
+            render_now(&mut dom);
+        }
+    });
+    assert!(field_a.visible_errors().is_empty());
+    assert_eq!(field_a.form().tracked_task_count(), 0);
 }
 
 #[test]

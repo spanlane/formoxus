@@ -481,3 +481,129 @@ fn fm_fx_02_deduplicated_field_handles_and_nested_collections() {
     assert_eq!(tag0_label.value().as_deref(), Some("dioxus"));
     assert_eq!(tag0_label.live_name().as_deref(), Some("groups[0].tags[0].label"));
 }
+
+#[test]
+fn fm_fx_02_parent_struct_overwrite_syncs_and_wakes_child_even_with_draft_or_error_flags() {
+    #[derive(formoxus::Form, Clone, Debug, Default, PartialEq)]
+    struct Address {
+        city: String,
+        zip: u32,
+    }
+
+    #[derive(formoxus::Form, Clone, Debug, Default, PartialEq)]
+    struct Profile {
+        address: Address,
+    }
+
+    let captured_form: Rc<RefCell<Option<FormHandle<Profile>>>> = Rc::new(RefCell::new(None));
+    let zip_renders = Rc::new(RefCell::new(0usize));
+    let zip_seen_values: Rc<RefCell<Vec<(u32, u32)>>> = Rc::new(RefCell::new(Vec::new()));
+
+    #[derive(Props, Clone)]
+    struct ZipReaderProps {
+        zip_field: FieldHandle<Profile, u32>,
+        zip_signal: ReadSignal<u32>,
+        zip_renders: Rc<RefCell<usize>>,
+        zip_seen_values: Rc<RefCell<Vec<(u32, u32)>>>,
+    }
+    impl PartialEq for ZipReaderProps {
+        fn eq(&self, other: &Self) -> bool {
+            self.zip_field == other.zip_field && self.zip_signal == other.zip_signal
+        }
+    }
+
+    fn zip_reader(props: ZipReaderProps) -> Element {
+        *props.zip_renders.borrow_mut() += 1;
+        let from_field = props.zip_field.value();
+        let from_signal = props.zip_signal.cloned();
+        props
+            .zip_seen_values
+            .borrow_mut()
+            .push((from_field, from_signal));
+        rsx! { span { "{from_field}:{from_signal}" } }
+    }
+
+    #[derive(Props, Clone)]
+    struct AppProps {
+        captured_form: Rc<RefCell<Option<FormHandle<Profile>>>>,
+        zip_renders: Rc<RefCell<usize>>,
+        zip_seen_values: Rc<RefCell<Vec<(u32, u32)>>>,
+    }
+    impl PartialEq for AppProps {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    fn app(props: AppProps) -> Element {
+        let form = use_form(|| Profile {
+            address: Address {
+                city: "Busan".to_owned(),
+                zip: 10001,
+            },
+        });
+        let zip_path = Profile::fields().address().join(Address::fields().zip());
+        let zip_field = form.field(zip_path);
+        let zip_signal: ReadSignal<u32> = zip_field.super_into();
+        *props.captured_form.borrow_mut() = Some(form);
+
+        rsx! {
+            zip_reader {
+                zip_field,
+                zip_signal,
+                zip_renders: Rc::clone(&props.zip_renders),
+                zip_seen_values: Rc::clone(&props.zip_seen_values),
+            }
+        }
+    }
+
+    let mut dom = VirtualDom::new_with_props(
+        app,
+        AppProps {
+            captured_form: Rc::clone(&captured_form),
+            zip_renders: Rc::clone(&zip_renders),
+            zip_seen_values: Rc::clone(&zip_seen_values),
+        },
+    );
+    dom.rebuild_in_place();
+    assert_eq!(*zip_renders.borrow(), 1);
+    assert_eq!(*zip_seen_values.borrow(), vec![(10001, 10001)]);
+
+    let form = captured_form.borrow().expect("form mounted");
+    let city_path = Profile::fields().address().join(Address::fields().city());
+    let zip_path = Profile::fields().address().join(Address::fields().zip());
+    let zip_field = form.field(zip_path.clone());
+
+    // 1. Editing sibling `address.city` marks `address` as an ancestor VALUE and `address.city`
+    //    as VALUE, so `zip_reader` MUST remain isolated (render count == 1).
+    form.set_value(&city_path, "Incheon".to_owned());
+    render_now(&mut dom);
+    assert_eq!(*zip_renders.borrow(), 1);
+
+    // 2. Attach a raw draft parse blocker on `address.zip`. Overwriting the parent `address`
+    //    struct now emits BOTH `address: VALUE | META` AND `address.zip: DRAFT | ERRORS`
+    //    (non-VALUE flags on descendant). Child `FieldSlot::cached_value` (`ReadSignal`) and
+    //    child `VALUE` subscribers MUST still sync and wake!
+    zip_field.set_from_str("not_zip", |raw| {
+        raw.parse::<u32>().map_err(|_| "bad zip".to_owned())
+    });
+    render_now(&mut dom);
+    assert_eq!(*zip_renders.borrow(), 1);
+
+    form.set_value(
+        &Profile::fields().address(),
+        Address {
+            city: "Seoul".to_owned(),
+            zip: 90210,
+        },
+    );
+    render_now(&mut dom);
+
+    assert_eq!(*zip_renders.borrow(), 2);
+    assert_eq!(zip_field.value(), 90210);
+    assert_eq!(zip_field.read_signal().cloned(), 90210);
+    assert_eq!(
+        *zip_seen_values.borrow(),
+        vec![(10001, 10001), (90210, 90210)]
+    );
+}
