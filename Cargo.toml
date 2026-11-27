@@ -1,0 +1,13 @@
+[package]
+name = "formoxus"
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/techton7/formoxus"
+authors = ["Techton <contact@techton.io>"]
+description = "Headless, statically typed form management and validation facade for Dioxus (Web WASM and Blitz Native), powered by formcore."
+readme = "README.md"
+keywords = ["dioxus", "form", "validation", "headless", "wasm"]
+categories = ["gui", "web-programming"]
+
+[dependencies]
