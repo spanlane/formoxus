@@ -1,0 +1,6 @@
+[application]
+name = "formoxus-playground"
+default_platform = "web"
+
+[web.app]
+title = "Formoxus Dual-Host Playground"

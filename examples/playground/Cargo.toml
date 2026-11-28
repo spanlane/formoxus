@@ -1,0 +1,41 @@
+[workspace]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[package]
+name = "formoxus-playground"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+web = ["dioxus/web"]
+native = ["dep:dioxus-native", "dep:blitz-host"]
+
+[dependencies]
+dioxus = { version = "=0.8.0-alpha.3", default-features = false, features = ["macro", "hooks", "signals", "html", "launch"] }
+dioxus-core = "=0.8.0-alpha.3"
+dioxus-fullstack-core = { version = "=0.8.0-alpha.3", default-features = false }
+formoxus = { path = "../.." }
+formoxus-fullstack = { path = "../../crates/formoxus-fullstack", features = ["vld"] }
+formcore = { path = "../../../formcore", features = ["serde"] }
+formcore-derive = { path = "../../../formcore/crates/formcore-derive" }
+formcore-garde = { path = "../../../formcore/crates/formcore-garde" }
+formcore-validator = { path = "../../../formcore/crates/formcore-validator" }
+formcore-vld = { path = "../../../formcore/crates/formcore-vld" }
+garde = { version = "0.23", features = ["derive"] }
+validator = { version = "0.21", features = ["derive"] }
+vld = { version = "0.9", features = ["derive"] }
+futures-timer = { version = "3.0", features = ["wasm-bindgen"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+dioxus-native = { git = "https://github.com/techton7/blitz.git", tag = "techton-main-v0.3.10", features = ["prelude"], optional = true }
+blitz-host = { git = "https://github.com/techton7/blitz-host.git", tag = "blitz-host-v0.3.9", features = ["dioxus-native"], optional = true }

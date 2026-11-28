@@ -1,0 +1,30 @@
+[package]
+name = "formoxus-fullstack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Dioxus Fullstack submit lifecycle and ServerFnError extraction adapters for formoxus."
+keywords = ["dioxus", "form", "fullstack", "validation", "wasm"]
+categories = ["gui", "web-programming"]
+
+[features]
+default = ["dioxus-fullstack"]
+dioxus-fullstack = ["dep:dioxus-fullstack-core"]
+vld = ["dep:formcore-vld", "dep:vld"]
+
+[dependencies]
+dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html"] }
+dioxus-fullstack-core = { version = "0.8.0-alpha.3", default-features = false, optional = true }
+formcore = { path = "../../../formcore", version = "0.1.0", features = ["serde"] }
+formcore-vld = { path = "../../../formcore/crates/formcore-vld", version = "0.1.0", optional = true }
+formoxus = { path = "../..", version = "0.1.0", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+vld = { version = "0.9", default-features = false, optional = true }
+
+[dev-dependencies]
+dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html", "macro"] }
+formcore-derive = { path = "../../../formcore/crates/formcore-derive" }
+serde = { version = "1.0", features = ["derive"] }

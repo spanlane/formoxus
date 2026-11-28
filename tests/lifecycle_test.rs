@@ -11,7 +11,7 @@ use formoxus::{
     use_form_with_spawner,
 };
 
-use crate::support::{TwoFieldModel, block_on, render_now};
+use crate::support::{ListFormModel, RowModel, TwoFieldModel, block_on, render_now};
 
 #[test]
 fn fm_fx_03_child_unmount_keeps_parent_active_and_async_running() {
@@ -437,4 +437,283 @@ fn fm_fx_03_owner_unmount_cancels_real_dioxus_task_runner_tasks() {
     block_on(futures_timer::Delay::new(std::time::Duration::from_millis(45)));
     render_now(&mut dom);
     assert_eq!(*validator_ran.borrow(), 0);
+}
+
+#[test]
+fn fm_fx_04_collection_and_item_field_visible_errors_respect_revalidate_logic() {
+    let captured_form: Rc<RefCell<Option<FormHandle<ListFormModel>>>> = Rc::new(RefCell::new(None));
+
+    #[derive(Props, Clone)]
+    struct AppProps {
+        captured_form: Rc<RefCell<Option<FormHandle<ListFormModel>>>>,
+    }
+    impl PartialEq for AppProps {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    fn app(props: AppProps) -> Element {
+        let form = formoxus::use_form_with(
+            || ListFormModel {
+                heading: "Order".to_owned(),
+                rows: vec![RowModel {
+                    title: "Initial".to_owned(),
+                    qty: 1,
+                }],
+            },
+            |core| {
+                core.set_validation_logic(formoxus::ValidationLogic::Revalidate {
+                    before_submit: formoxus::RevalidateTrigger::Submit,
+                    after_submit: formoxus::RevalidateTrigger::Change,
+                });
+                core.register_sync_form_validator(formoxus::ValidationTrigger::DYNAMIC, |ctx| {
+                    let mut errs = Vec::new();
+                    if ctx.form().rows.len() < 2 {
+                        errs.push((
+                            formoxus::ValidationTarget::Field(
+                                ListFormModel::fields().rows().identity().clone(),
+                            ),
+                            "at least 2 rows required".to_owned(),
+                        ));
+                    }
+                    if let Some(ids) = ctx
+                        .collections()
+                        .live_ids(ListFormModel::fields().rows().identity())
+                    {
+                        for (idx, item_id) in ids.iter().enumerate() {
+                            if let Some(row) = ctx.form().rows.get(idx)
+                                && row.title.trim().is_empty()
+                            {
+                                let title_id = ListFormModel::fields()
+                                    .rows()
+                                    .item(*item_id)
+                                    .join(RowModel::fields().title())
+                                    .identity()
+                                    .clone();
+                                errs.push((
+                                    formoxus::ValidationTarget::Field(title_id),
+                                    "title required".to_owned(),
+                                ));
+                            }
+                        }
+                    }
+                    errs
+                });
+            },
+        );
+        *props.captured_form.borrow_mut() = Some(form);
+        rsx! { div { "fm-fx-04-visible" } }
+    }
+
+    let mut dom = VirtualDom::new_with_props(
+        app,
+        AppProps {
+            captured_form: Rc::clone(&captured_form),
+        },
+    );
+    dom.rebuild_in_place();
+
+    let form = captured_form.borrow().expect("form mounted");
+    let rows = form.collection(ListFormModel::fields().rows());
+    let first_item = rows.items()[0];
+    let title = first_item.field(RowModel::fields().title());
+
+    // Edit before attempt 1 under Revalidate { before_submit: Submit, after_submit: Change }:
+    // DYNAMIC validation stays silent before attempt 1, so visible_errors() and is_invalid_visible()
+    // must both report empty / false.
+    title.set_value(String::new());
+    assert!(!rows.is_invalid_visible());
+    assert!(rows.visible_errors().is_empty());
+    assert!(!title.is_invalid_visible());
+    assert!(title.visible_errors().is_empty());
+
+    // Attempt 1 triggers validation -> both collection and item field report visible errors.
+    let blocked = block_on(form.submit(|_| async { SubmissionOutcome::Accepted }));
+    assert!(matches!(blocked, ManagedSubmitResult::Blocked(_)));
+    assert_eq!(form.submission_attempts(), 1);
+
+    assert!(rows.is_invalid_visible());
+    assert_eq!(rows.visible_errors(), vec!["at least 2 rows required".to_owned()]);
+    assert!(title.is_invalid_visible());
+    assert_eq!(title.visible_errors(), vec!["title required".to_owned()]);
+
+    // After attempt 1, editing revalidates on Change and clears the item-field error.
+    title.set_value("Fixed".to_owned());
+    assert!(!title.is_invalid_visible());
+    assert!(title.visible_errors().is_empty());
+
+    // Appending a second row clears the collection error.
+    rows.append(RowModel {
+        title: "Second".to_owned(),
+        qty: 2,
+    });
+    assert!(!rows.is_invalid_visible());
+    assert!(rows.visible_errors().is_empty());
+}
+
+#[test]
+fn fm_fx_04_item_field_handle_parity_with_field_handle() {
+    let captured_form: Rc<RefCell<Option<FormHandle<ListFormModel>>>> = Rc::new(RefCell::new(None));
+
+    #[derive(Props, Clone)]
+    struct AppProps {
+        captured_form: Rc<RefCell<Option<FormHandle<ListFormModel>>>>,
+    }
+    impl PartialEq for AppProps {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    fn app(props: AppProps) -> Element {
+        let form = formoxus::use_form(|| ListFormModel {
+            heading: "Order".to_owned(),
+            rows: vec![RowModel {
+                title: "Widget".to_owned(),
+                qty: 5,
+            }],
+        });
+        *props.captured_form.borrow_mut() = Some(form);
+        rsx! { div { "fm-fx-04-parity" } }
+    }
+
+    let mut dom = VirtualDom::new_with_props(
+        app,
+        AppProps {
+            captured_form: Rc::clone(&captured_form),
+        },
+    );
+    dom.rebuild_in_place();
+
+    let form = captured_form.borrow().expect("form mounted");
+    let rows = form.collection(ListFormModel::fields().rows());
+    let first_item = rows.items()[0];
+    let qty = first_item.field(RowModel::fields().qty());
+
+    // 1. register_listener
+    let listener_hits = Rc::new(RefCell::new(0usize));
+    let hits_clone = Rc::clone(&listener_hits);
+    let listener_id = qty
+        .register_listener(move || {
+            *hits_clone.borrow_mut() += 1;
+        })
+        .expect("listener registered");
+
+    // 2. set_from_str_parse + has_parse_blocker + raw_draft_text
+    assert!(!qty.has_parse_blocker());
+    assert_eq!(qty.raw_draft_text(), None);
+
+    // Note: u32::from_str returns ParseIntError which doesn't impl Into<String>, so test
+    // set_from_str_parse on String (where Infallible -> String? No, use a String item field or
+    // check FieldHandle::set_from_str_parse). Wait: for String, <String as FromStr>::Err is
+    // Infallible which does not impl Into<String>, so let's test custom error type or FromStr
+    // on a dedicated model below, and test set_from_str + raw_draft_text + clear_clean_raw_draft here.
+    assert!(qty.set_from_str("abc", |raw| {
+        raw.parse::<u32>().map_err(|_| "invalid int".to_owned())
+    }));
+    assert!(qty.has_parse_blocker());
+    assert_eq!(qty.raw_draft_text().as_deref(), Some("abc"));
+    assert_eq!(qty.value(), Some(5));
+    assert_eq!(*listener_hits.borrow(), 1);
+
+    // Valid raw text with leading zeros -> clean raw draft preserved until clear_clean_raw_draft.
+    assert!(qty.set_from_str("007", |raw| {
+        raw.parse::<u32>().map_err(|_| "invalid int".to_owned())
+    }));
+    assert!(!qty.has_parse_blocker());
+    assert_eq!(qty.raw_draft_text().as_deref(), Some("007"));
+    assert_eq!(qty.value(), Some(7));
+    assert_eq!(qty.draft_or_display(), "007");
+    assert_eq!(*listener_hits.borrow(), 2);
+
+    // 3. clear_clean_raw_draft (marks DRAFT dirty -> triggers listener a 3rd time)
+    qty.clear_clean_raw_draft();
+    assert_eq!(qty.raw_draft_text(), None);
+    assert_eq!(qty.draft_or_display(), "7");
+    assert_eq!(*listener_hits.borrow(), 3);
+
+    // 4. is_blurred
+    assert!(!qty.is_blurred());
+    qty.blur();
+    assert!(qty.is_blurred());
+
+    // 5. set_error_with_source
+    qty.set_error_with_source(ErrorSource::Server, "server qty rejected".to_owned());
+    assert_eq!(qty.visible_errors(), vec!["server qty rejected".to_owned()]);
+    qty.clear_error(Some(ErrorSource::Manual));
+    assert_eq!(qty.visible_errors(), vec!["server qty rejected".to_owned()]);
+    qty.clear_error(Some(ErrorSource::Server));
+    assert!(qty.visible_errors().is_empty());
+
+    // Unregister listener and confirm no further hits.
+    form.unregister_field_listener(listener_id);
+    qty.set_value(9);
+    assert_eq!(*listener_hits.borrow(), 3);
+}
+
+#[test]
+fn fm_fx_04_item_field_set_from_str_parse_matches_field_handle() {
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    struct ParseErr(String);
+
+    impl From<std::num::ParseIntError> for ParseErr {
+        fn from(e: std::num::ParseIntError) -> Self {
+            Self(e.to_string())
+        }
+    }
+
+    let captured_form: Rc<RefCell<Option<FormHandle<ListFormModel, ParseErr>>>> =
+        Rc::new(RefCell::new(None));
+
+    #[derive(Props, Clone)]
+    struct AppProps {
+        captured_form: Rc<RefCell<Option<FormHandle<ListFormModel, ParseErr>>>>,
+    }
+    impl PartialEq for AppProps {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    fn app(props: AppProps) -> Element {
+        let form = formoxus::use_form_with_error::<ListFormModel, ParseErr>(
+            || ListFormModel {
+                heading: "Order".to_owned(),
+                rows: vec![RowModel {
+                    title: "Widget".to_owned(),
+                    qty: 3,
+                }],
+            },
+            |_| {},
+        );
+        *props.captured_form.borrow_mut() = Some(form);
+        rsx! { div { "fm-fx-04-parse" } }
+    }
+
+    let mut dom = VirtualDom::new_with_props(
+        app,
+        AppProps {
+            captured_form: Rc::clone(&captured_form),
+        },
+    );
+    dom.rebuild_in_place();
+
+    let form = captured_form.borrow().expect("form mounted");
+    let qty = form
+        .collection(ListFormModel::fields().rows())
+        .items()[0]
+        .field(RowModel::fields().qty());
+
+    assert!(qty.set_from_str_parse("not_a_num"));
+    assert!(qty.has_parse_blocker());
+    assert_eq!(qty.raw_draft_text().as_deref(), Some("not_a_num"));
+    assert_eq!(qty.value(), Some(3));
+    assert_eq!(qty.visible_errors().len(), 1);
+
+    assert!(qty.set_from_str_parse("42"));
+    assert!(!qty.has_parse_blocker());
+    assert_eq!(qty.raw_draft_text().as_deref(), Some("42"));
+    assert_eq!(qty.value(), Some(42));
+    assert!(qty.visible_errors().is_empty());
 }

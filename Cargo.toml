@@ -1,5 +1,5 @@
 [workspace]
-members = ["."]
+members = [".", "crates/formoxus-fullstack"]
 resolver = "2"
 
 [workspace.package]

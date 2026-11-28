@@ -1433,7 +1433,24 @@ impl<M: 'static, I: 'static, E: 'static> CollectionHandle<M, I, E> {
     where
         E: Clone,
     {
-        self.errors()
+        let Ok(rt) = self.form.runtime.try_read() else {
+            return Vec::new();
+        };
+        if !rt.is_active() {
+            return Vec::new();
+        }
+        let Some(id) = self.try_identity() else {
+            return Vec::new();
+        };
+        rt.reactivity
+            .borrow_mut()
+            .subscribe_field(&id, FieldDirtyFlags::ERRORS);
+        rt.core
+            .borrow()
+            .visible_field_errors(&id)
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// Returns the first visible error on this collection container.
@@ -1851,6 +1868,30 @@ impl<M: 'static, V: 'static, E: 'static> ItemFieldHandle<M, V, E> {
             .unwrap_or(false)
     }
 
+    /// Convenience wrapper over [`Self::set_from_str`] using [`FromStr`].
+    pub fn set_from_str_parse(&self, raw: impl Into<String>) -> bool
+    where
+        M: Clone,
+        E: Clone,
+        V: FromStr,
+        <V as FromStr>::Err: Into<E>,
+    {
+        self.set_from_str(raw, |s| s.parse::<V>().map_err(Into::into))
+    }
+
+    /// Clears any clean (non-parse-blocked) raw draft for blur-time display normalization.
+    pub fn clear_clean_raw_draft(&self)
+    where
+        M: Clone,
+    {
+        let Some(id) = self.try_identity() else {
+            return;
+        };
+        let _ = self
+            .form
+            .commit(|core| ((), core.clear_clean_raw_draft(&id)));
+    }
+
     /// Handles a blur event on this item field.
     pub fn blur(&self)
     where
@@ -1878,11 +1919,19 @@ impl<M: 'static, V: 'static, E: 'static> ItemFieldHandle<M, V, E> {
     where
         M: Clone,
     {
+        self.set_error_with_source(ErrorSource::Manual, error);
+    }
+
+    /// Imperatively attaches an error with an explicit [`ErrorSource`] to this item field.
+    pub fn set_error_with_source(&self, source: ErrorSource, error: E)
+    where
+        M: Clone,
+    {
         let Some(id) = self.try_identity() else {
             return;
         };
         self.form
-            .set_error(ValidationTarget::Field(id), ErrorSource::Manual, error);
+            .set_error(ValidationTarget::Field(id), source, error);
     }
 
     /// Clears errors on this item field matching `source` (or all sources when `None`).
@@ -1922,12 +1971,29 @@ impl<M: 'static, V: 'static, E: 'static> ItemFieldHandle<M, V, E> {
             .collect()
     }
 
-    /// Returns visible errors on this item field.
+    /// Returns visible errors on this item field, subscribing to `FieldDirtyFlags::ERRORS`.
     pub fn visible_errors(&self) -> Vec<E>
     where
         E: Clone,
     {
-        self.errors()
+        let Ok(rt) = self.form.runtime.try_read() else {
+            return Vec::new();
+        };
+        if !rt.is_active() {
+            return Vec::new();
+        }
+        let Some(id) = self.try_identity() else {
+            return Vec::new();
+        };
+        rt.reactivity
+            .borrow_mut()
+            .subscribe_field(&id, FieldDirtyFlags::ERRORS);
+        rt.core
+            .borrow()
+            .visible_field_errors(&id)
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// Returns the first visible error on this item field, if any.
@@ -1993,6 +2059,23 @@ impl<M: 'static, V: 'static, E: 'static> ItemFieldHandle<M, V, E> {
         rt.core.borrow().is_field_touched(&id)
     }
 
+    /// Returns `true` if this item field has been blurred.
+    pub fn is_blurred(&self) -> bool {
+        let Ok(rt) = self.form.runtime.try_read() else {
+            return false;
+        };
+        if !rt.is_active() {
+            return false;
+        }
+        let Some(id) = self.try_identity() else {
+            return false;
+        };
+        rt.reactivity
+            .borrow_mut()
+            .subscribe_field(&id, FieldDirtyFlags::META);
+        rt.core.borrow().is_blurred(&id)
+    }
+
     /// Returns `true` while any async validator targeting this item field is running.
     pub fn is_validating(&self) -> bool {
         let Ok(rt) = self.form.runtime.try_read() else {
@@ -2008,6 +2091,42 @@ impl<M: 'static, V: 'static, E: 'static> ItemFieldHandle<M, V, E> {
             .borrow_mut()
             .subscribe_field(&id, FieldDirtyFlags::META);
         rt.core.borrow().is_field_validating(&id)
+    }
+
+    /// Returns `true` if this item field currently holds a raw draft parse blocker.
+    pub fn has_parse_blocker(&self) -> bool {
+        let Ok(rt) = self.form.runtime.try_read() else {
+            return false;
+        };
+        if !rt.is_active() {
+            return false;
+        }
+        let Some(id) = self.try_identity() else {
+            return false;
+        };
+        rt.reactivity
+            .borrow_mut()
+            .subscribe_field(&id, FieldDirtyFlags::DRAFT);
+        rt.core.borrow().has_parse_blocker(&id)
+    }
+
+    /// Returns the stored raw text draft for this item field, if any.
+    pub fn raw_draft_text(&self) -> Option<String> {
+        let rt = self.form.runtime.try_read().ok()?;
+        if !rt.is_active() {
+            return None;
+        }
+        let id = self.try_identity()?;
+        rt.reactivity
+            .borrow_mut()
+            .subscribe_field(&id, FieldDirtyFlags::DRAFT);
+        rt.core.borrow().raw_draft_text(&id).map(str::to_owned)
+    }
+
+    /// Registers a listener for changes to this item field and returns its [`ListenerId`].
+    pub fn register_listener(&self, callback: impl FnMut() + 'static) -> Option<ListenerId> {
+        let id = self.try_identity()?;
+        self.form.register_field_listener(id, callback)
     }
 }
 
