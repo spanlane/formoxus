@@ -34,13 +34,13 @@ default = []
 serde = ["formcore/serde"]
 
 [dependencies]
-dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html"] }
+dioxus = { version = "0.8.0-alpha.4", default-features = false, features = ["hooks", "signals", "html"] }
 formcore = { path = "../formcore" }
 formcore-derive = { path = "../formcore/crates/formcore-derive" }
 futures-timer = { version = "3.0", features = ["wasm-bindgen"] }
 
 [dev-dependencies]
-dioxus = { version = "0.8.0-alpha.3", default-features = false, features = ["hooks", "signals", "html", "macro"] }
+dioxus = { version = "0.8.0-alpha.4", default-features = false, features = ["hooks", "signals", "html", "macro"] }
 formcore-garde = { path = "../formcore/crates/formcore-garde" }
 garde = { version = "0.23", features = ["derive"] }
 
