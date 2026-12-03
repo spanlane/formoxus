@@ -4,8 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/formoxus-fullstack"
 authors.workspace = true
 description = "Dioxus Fullstack submit lifecycle and ServerFnError extraction adapters for formoxus."
+readme = "../../README.md"
 keywords = ["dioxus", "form", "fullstack", "validation", "wasm"]
 categories = ["gui", "web-programming"]
 
@@ -26,5 +29,5 @@ vld = { version = "0.9", default-features = false, optional = true }
 
 [dev-dependencies]
 dioxus = { version = "0.8.0-alpha.4", default-features = false, features = ["hooks", "signals", "html", "macro"] }
-formcore-derive = { path = "../../../formcore/crates/formcore-derive" }
+formcore-derive = { path = "../../../formcore/crates/formcore-derive", version = "0.1.0" }
 serde = { version = "1.0", features = ["derive"] }
