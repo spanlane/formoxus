@@ -37,5 +37,5 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-dioxus-native = { git = "https://github.com/techton7/blitz.git", tag = "techton-main-v0.3.12", features = ["prelude"], optional = true }
-blitz-host = { version = "0.3.11", git = "https://github.com/techton7/blitz-host.git", tag = "blitz-host-v0.3.11", features = ["dioxus-native"], optional = true }
+dioxus-native = { git = "https://github.com/spanlane/blitz.git", tag = "techton-main-v0.3.12", features = ["prelude"], optional = true }
+blitz-host = { version = "0.3.11", git = "https://github.com/spanlane/blitz-host.git", tag = "blitz-host-v0.3.11", features = ["dioxus-native"], optional = true }

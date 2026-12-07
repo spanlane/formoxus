@@ -4,11 +4,11 @@
 
 [![Crates.io](https://img.shields.io/crates/v/formoxus.svg)](https://crates.io/crates/formoxus)
 [![docs.rs](https://docs.rs/formoxus/badge.svg)](https://docs.rs/formoxus)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/techton7/formoxus/blob/main/LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/spanlane/formoxus/blob/main/LICENSE-MIT)
 
 ## Overview
 
-`formoxus` provides a headless, statically typed form management layer for Dioxus (`0.8.0-alpha.4`) over [`formcore`](https://github.com/techton7/formcore). It targets both Web (WASM) and Blitz Native with `#![forbid(unsafe_code)]`, zero `web-sys`, and zero `tokio` dependencies in library code.
+`formoxus` provides a headless, statically typed form management layer for Dioxus (`0.8.0-alpha.4`) over [`formcore`](https://github.com/spanlane/formcore). It targets both Web (WASM) and Blitz Native with `#![forbid(unsafe_code)]`, zero `web-sys`, and zero `tokio` dependencies in library code.
 
 Key capabilities:
 
@@ -87,13 +87,13 @@ fn App() -> Element {
 
 ## Related Crates
 
-- [`formcore`](https://github.com/techton7/formcore) — Pure-Rust `#![no_std]` headless form state machine, typed paths, and validation adapters (`formcore-derive`, `formcore-garde`, `formcore-validator`, `formcore-vld`).
+- [`formcore`](https://github.com/spanlane/formcore) — Pure-Rust `#![no_std]` headless form state machine, typed paths, and validation adapters (`formcore-derive`, `formcore-garde`, `formcore-validator`, `formcore-vld`).
 
 ## License
 
 Dual-licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/techton7/formoxus/blob/main/LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](https://github.com/techton7/formoxus/blob/main/LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/spanlane/formoxus/blob/main/LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](https://github.com/spanlane/formoxus/blob/main/LICENSE-MIT))
 
 at your option.

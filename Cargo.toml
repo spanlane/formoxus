@@ -6,8 +6,8 @@ resolver = "2"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/techton7/formoxus"
-homepage = "https://github.com/techton7/formoxus"
+repository = "https://github.com/spanlane/formoxus"
+homepage = "https://github.com/spanlane/formoxus"
 authors = ["Techton <contact@techton.io>"]
 
 [profile.dev]
