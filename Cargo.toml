@@ -8,7 +8,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/spanlane/formoxus"
 homepage = "https://github.com/spanlane/formoxus"
-authors = ["Techton <contact@techton.io>"]
+authors = ["SpanLane Contributors"]
 
 [profile.dev]
 debug = "line-tables-only"
